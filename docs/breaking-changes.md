@@ -10,6 +10,45 @@ This page lists every backward-incompatible change in MotherDuck Blueprints, new
 
 Each entry has the same fields: **Changed in**, **What changed**, **Symptom**, **Find**, **Fix**, and **Implemented in**.
 
+## v0.11.4
+
+Generated repositories pick up this change with `make upgrade VERSION=0.11.4`. Merging the upgrade redeploys every package, so existing Dives are deployed with their mounts.
+
+### dive-source-mounts-from-manifest
+
+- **Changed in:** v0.11.4
+- **What changed:** deploy writes `export const REQUIRED_DATABASES` into a Dive's deployed source from the `requiredResources` its target renders. Before, the deployed source had no such export, so a Dive ran against the databases the person opening it had attached. A deployed Dive with `requiredResources` now attaches only those mounts. A Dive with an empty `requiredResources` is deployed as before.
+- **Symptom:** `plan` and `deploy` fail before any write with one of two errors:
+  - `Dive <package>.<key>: the source's REQUIRED_DATABASES mounts <alias>, which requiredResources does not declare`.
+  - `Dive <package>.<key>: the source binds REQUIRED_DATABASES with ..., a form deploy cannot replace`. This covers `export let`, `var REQUIRED_DATABASES` with `export { REQUIRED_DATABASES }`, an import of the name, and a bundle that exports it under a renamed variable.
+
+  A Dive that queries a database neither list names passes both checks, and then fails when opened with `Catalog Error: ... does not exist`. The first check reads only a static array: a single-line export that is not one, such as `= load();`, deploys as before and its aliases are not compared.
+- **Find:** `plan` reports the first affected Dive in each run. To find the rest, compare the databases each Dive queries with the `requiredResources` in its `blueprint.yml`.
+- **Fix:** declare every database the Dive reads under `requiredResources`. Write the local-preview list as `export const REQUIRED_DATABASES = [...]`, or remove it. For a bundled Dive, remove the list from the source before bundling.
+- **Implemented in:** `md_blueprints.deploy.required_databases_declaration`, `other_required_databases_binding` and `Deployer._preflight_dive_sources`.
+
+## v0.11.3
+
+Generated repositories pick up these changes with `make upgrade VERSION=0.11.3` followed by `make install-deploy`.
+
+### flights-default-duckdb-2-0-1
+
+- **Changed in:** v0.11.3
+- **What changed:** the starter Flight, the `make new-flight` and `make new-project` scaffolds, and the examples list `duckdb==2.0.1` instead of `duckdb==1.5.6`, and `make validate` suggests 2.0.1 for a Flight that does not list `duckdb`. The action's Python backend installs DuckDB 2.0.1, or 1.5.6 when its `python-version` input is 3.10. Existing Flights keep their pins.
+- **Symptom:** a Flight created from the new scaffolds, or moved to 2.0.1, fails with `INTERNAL Error: Failed to bind column reference` for a query that ran on DuckDB 1.5.6. DuckDB 2.0.1 with the MotherDuck extension loaded can fail to plan queries that combine correlated subqueries, such as `EXISTS (...)` or `IN (SELECT ...)` under a join or in a `UNION ALL` branch.
+- **Find:** run `grep -rn "duckdb==2.0.1" --include=requirements.txt .` to list Flights on 2.0.1, then search their SQL for `EXISTS` and `IN (SELECT`.
+- **Fix:** rewrite the correlated subquery as a join, or pin `duckdb==1.5.6` in that Flight's `requirements.txt`. MotherDuck supports both versions.
+- **Implemented in:** `FLIGHT_DUCKDB_VERSION` in `md_blueprints.diagnostics`, `constraints/action.txt`, and the scaffold `requirements.txt`.
+
+### cli-guide-access-flag
+
+- **Changed in:** v0.11.3
+- **What changed:** `make install-deploy` installs MotherDuck CLI `v2.0.1-2026-12-84`. In this CLI, a new Guide is private, `motherduck guide push` changes who can read a Guide only when you pass `--access`, `motherduck guide init` no longer takes `--access`, and `guide.metadata.json` no longer records access. Blueprints does not call these commands; deploy sets a Guide's access from `blueprint.yml` through SQL.
+- **Symptom:** a script or runbook that runs `motherduck guide init --access organization`, or that edits `access` in `guide.metadata.json`, prints a warning that the value is ignored and pushes the Guide private.
+- **Find:** search scripts, workflows, and runbooks for `guide init`, `guide push`, and `guide.metadata.json`.
+- **Fix:** pass `--access organization` to `motherduck guide push` to share a Guide with the organization, or `--access user` to make it private. To manage a Guide from this repository, declare it under `resources.guides` with `access`.
+- **Implemented in:** `md_blueprints.motherduck_cli.SUPPORTED_VERSION`.
+
 ## v0.11.2
 
 Generated repositories pick up these changes with `make upgrade VERSION=0.11.2`, followed by `make sync-preview`. Run `make validate` after the upgrade.
@@ -33,8 +72,8 @@ Generated repositories pick up these changes with `make upgrade VERSION=0.11.2`,
 - **Changed in:** v0.11.2
 - **What changed:** the `deploy` extra of `md-blueprints`, which installs the Python SQL backend, requires `duckdb` 1.4 or newer. Before, it accepted 1.1 or newer. MotherDuck no longer accepts DuckDB clients older than 1.4.
 - **Symptom:** installing `md-blueprints[deploy]` into an environment that pins `duckdb` below 1.4 fails to resolve. Before, the installation succeeded, but every command that connects to MotherDuck failed.
-- **Find:** run `pip show duckdb` in each environment that installs `md-blueprints[deploy]`. The GitHub Action installs DuckDB 1.5.6 and is not affected, and neither is the MotherDuck CLI that `make install-deploy` installs.
-- **Fix:** install `duckdb` 1.4 or newer, preferably 1.5.6, the version Blueprints tests.
+- **Find:** run `pip show duckdb` in each environment that installs `md-blueprints[deploy]`. The GitHub Action installed DuckDB 1.5.6 in that release and is not affected, and neither is the MotherDuck CLI that `make install-deploy` installs.
+- **Fix:** install `duckdb` 1.4 or newer, except 2.0.0. Since v0.11.3, Blueprints tests 2.0.1.
 - **Implemented in:** the `deploy` extra in `pyproject.toml`.
 
 ## v0.10.6
