@@ -63,7 +63,9 @@ resource "github_actions_environment_secret" "motherduck_token" {
 - Older GitHub provider versions name the argument `plaintext_value`.
 - Repeat the pattern for a staging environment if you [add staging](setup-your-repository.md#add-staging-optional).
 
-Blueprints needs an admin identity only when it deploys custom roles or organization-wide Guides. If Terraform owns roles, keep the Blueprints service account non-admin. Otherwise grant the preset role explicitly:
+Builders can share Guides they own. Use `access` for the Guide's organization grant. If another tool manages its user and role grants, omit `grants` from the Guide. Otherwise, [declare the readers](blueprint-yml-reference.md#guides) in Blueprints. Authoritative mode removes any user and role grants left out of the manifest.
+
+Custom role administration and Dive endorsements require an admin identity. Grant that preset role explicitly when needed.
 
 ```hcl
 resource "motherduck_role_grant" "blueprints_admin" {
@@ -137,7 +139,7 @@ Provider v0.4.1 adds `motherduck_dive_grant` and `motherduck_flight_grant`. They
 - **The organization grant.** MotherDuck makes a new Dive readable only by its owner, but an organization exempt from that default gets an organization `read` grant on each new Dive. To restrict such a Dive, Blueprints uses `mode: authoritative` without `organization: true`. Terraform imports the grant as `<dive_id>/organization` and then removes the resource. Use whichever tool owns the Dive's grants.
 - **Embedding.** The service account that creates embed sessions, for example with `motherduck_dive_embed_session`, needs `read` on the Dive. Grant it explicitly with `grants.users` or a `motherduck_dive_grant`. MotherDuck refuses an embed session for a Dive the service account cannot read. The embedded Dive still needs access to the databases and shares it queries.
 
-Both tools read the current grants back, through `md_list_dive_grantees` and `md_list_flight_grantees` or the `motherduck_dive_grantees` and `motherduck_flight_grantees` data sources. Use them to check that only the owning tool grants access.
+Both tools read the current grants back, through `md_list_dive_grantees` and `md_list_flight_grantees` or the `motherduck_dive_grantees` and `motherduck_flight_grantees` data sources. Use them to check that only the owning tool grants access. When Blueprints declares grants, `make verify` fails if a declared grant is missing or unreadable, or if authoritative mode would revoke an extra grant. Leave the resource's `grants` out of Blueprints when Terraform owns them.
 
 ## Avoid fights between the tools
 

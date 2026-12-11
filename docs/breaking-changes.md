@@ -10,6 +10,35 @@ This page lists every backward-incompatible change in MotherDuck Blueprints, new
 
 Each entry has the same fields: **Changed in**, **What changed**, **Symptom**, **Find**, **Fix**, and **Implemented in**.
 
+## v0.12.0
+
+### preview-build-without-credentials
+
+- **Changed in:** v0.12.0
+- **What changed:** The generated Dive preview exposes `VITE_*` environment variables only to the development server. A smoke build checks that the Dive compiles and excludes those values from static output.
+- **Symptom:** Opening a static build no longer starts a live session, even with `VITE_MOTHERDUCK_TOKEN` set during the build.
+- **Find:** Check whether a local workflow serves or distributes `.dive-preview/dist/`. Treat earlier builds made with credentials as sensitive. If a build was shared, revoke any exposed token.
+- **Fix:** After upgrading, review `.venv/bin/md-blueprints sync-preview`, then apply with `--write`. Run `make preview NAME=<package>` for local development. Use the deployed Dive for sharing.
+- **Implemented in:** `.dive-preview/vite.config.ts`.
+
+### verify-managed-access
+
+- **Changed in:** v0.12.0
+- **What changed:** Previously, a live object could pass verification even if the plan still proposed grant or share filter changes. `verify` and the default deploy postcheck now check declared Flight, Dive, Guide and share grants, Guide organization access, and share `includePattern` when managed. Missing grants, extra authoritative grants, different settings and unreadable managed state fail verification. Extra additive grants are allowed.
+- **Symptom:** A previously green check can now report `Verification found` or `Verification could not check`. A postcheck failure after deployment means writes already ran. Blueprints does not roll them back. Preflight errors still stop deployment before any write.
+- **Find:** Run `make verify NAME=<package>` and `make plan NAME=<package>` with the same target and deployment identity. For a preview, add the same `BRANCH=<branch>` to both commands.
+- **Fix:** Check the identity's ability to list grantees, confirm which tool owns the grants, and review the plan before redeploying. If another tool manages user and role grants, omit `grants` on that resource. A Guide's `access` always controls organization access. Run `verify` again after correcting the live state.
+- **Implemented in:** `md_blueprints.deploy.Deployer._verify_rendered`, `_plan_object_grants`, `_plan_guide_access` and `_managed_share_plan`.
+
+### development-audit-python-version
+
+- **Changed in:** v0.12.0
+- **What changed:** On Python 3.10 the optional `dev` extra no longer installs `pip-audit`. The auditor's file cache depends on `filelock`, whose patched versions require Python 3.11 or newer. CLI and deployment requirements are unchanged.
+- **Symptom:** A Python 3.10 development environment reports `No module named pip_audit` when you run a dependency audit.
+- **Find:** Check `python --version` in the environment where you run the audit.
+- **Fix:** Install the `dev` extra in a Python 3.11 or newer environment for audits. Python 3.10 can still run the test suite.
+- **Implemented in:** The `dev` extra in the package metadata.
+
 ## v0.11.4
 
 Generated repositories pick up this change with `make upgrade VERSION=0.11.4`. Merging the upgrade redeploys every package, so existing Dives are deployed with their mounts.

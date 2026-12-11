@@ -23,7 +23,16 @@ resources:
       requiredResources:
         - input: pageviews
           alias: wikipedia_pageviews
+      grants:
+        organization: true
+      targets:
+        preview:
+          title: Wikipedia Pageviews:${target.branch} (Preview)
+          grants:
+            organization: false
 ```
+
+This example replaces the starter Dive manifest and requires its existing source and producer. It shares the production dashboard with your organization. The preview title follows the branch and the preview grants no new organization access.
 
 Required top-level fields are `schemaVersion`, `name`, `title`, and `resources`. Optional fields are `description`, `variables`, `targets`, `inputs`, and `outputs`. A top-level `targets.<target>` entry accepts only `variables`; any other field fails validation.
 
@@ -271,6 +280,7 @@ resources:
   - A Dive with `organization: true` needs shares with `access: ORGANIZATION`, because a `RESTRICTED` share cannot be granted to the organization.
   - A Dive granted to roles or users needs the same roles or users in each `RESTRICTED` share's `grants`, and in the `grants` of each Flight it runs.
   - Data or Flights that are already shared more widely than the Dive can stay that way.
+- `validate` and `doctor` warn when a Dive grants access to readers without corresponding grants on a `RESTRICTED` share declared locally or mounted through an input. Check the named target and alias before changing permissions. These offline checks cannot see inherited roles, grants managed outside the repository, changes to a live share's access, or external URLs.
 - In the MotherDuck web app, the Share Dive dialog shows whether the Dive's viewers can read its data. On Save, it can grant viewers `READ` on restricted shares that the person saving owns. Share `grants` with `mode: authoritative` revoke those grants on the next deploy, so declare the audience in `blueprint.yml` instead. Declare a Dive's shares in `blueprint.yml` as well: the next deploy writes `REQUIRED_DATABASES` from the manifest again, so a share that the dialog points the Dive at is replaced.
 - Grants apply in every target. Target overrides merge into `grants`, so set `roles: []`, `users: []`, and `organization: false` under `targets.preview` when a preview should not be granted to the production audience.
 
@@ -284,8 +294,17 @@ resources:
       topic: finance/revenue
       source: guide.md
       description: Canonical finance definitions.
-      access: organization
+      access: user
+      grants:
+        roles: [finance]
+        users: [alex]
       deploy: true
+      targets:
+        preview:
+          title: Trusted metrics - ${target.branch}
+          grants:
+            roles: []
+            users: []
       references:
         - type: catalog
           share: events
@@ -296,10 +315,15 @@ resources:
           resource: dashboard
 ```
 
-A validation-only Guide requires `source`; a deployed Guide also requires `title`. `topic`, `description`, `access`, `references`, `changeComment`, `externalId`, `cleanup`, and target overrides are optional.
+Target overrides merge with the base grants. The example clears both lists in preview so a new preview starts private. To remove existing preview readers as well, use `mode: authoritative` in the preview override.
+
+A validation-only Guide requires `source`; a deployed Guide also requires `title`. `topic`, `description`, `access`, `grants`, `references`, `changeComment`, `externalId`, `cleanup`, and target overrides are optional.
 
 - `deploy` defaults to `false` for compatibility. `deploy: true` creates the Guide and publishes versioned content and references during selected deployments.
-- `access` is `user` by default or `organization`, which requires an admin deployment identity. Deploy sets the live Guide's access to the manifest's value, so a Guide shared with the organization in the web app becomes private again on the next deploy unless the manifest says `access: organization`. `plan` notes when that would happen. Since MotherDuck release `v2.0.1-2026-12-68`, a Guide's owner can make it private without the admin role; sharing it with the organization still needs one. Deploy makes a Guide private before it saves new content, and shares it only after everything else is saved.
+- `access` controls the organization grant. The default `user` removes organization-wide access on deploy. Anyone with a direct or role grant can still read the Guide. Set `organization` to share with everyone.
+- Since MotherDuck release `v2.0.1-2026-12-238`, Builders can share Guides they own. Admins can manage sharing on any Guide. A Guide grant gives no access to the data or resources it references.
+- With Blueprints 0.12.0 or newer, use `grants.roles` and `grants.users` for named readers. Omit `grants` to leave them alone. The default `additive` mode preserves undeclared readers. Use `authoritative` only if Blueprints owns all user and role grants. It revokes undeclared readers, including those added in the web app. For owner-only access, set `access: user` and `grants: {mode: authoritative}`.
+- `plan` checks roles and usernames, lists changes, and stops if it cannot read the grants it manages. Deploy removes access before updating content and adds readers after saving it. A failure can leave access narrower than intended. Run `plan` again before retrying. `verify` checks declared user and role grants.
 - Deploy appends a Guide version only when the content or the references differ from the live Guide, so redeploying an unchanged Guide adds nothing to its history. In GitHub Actions the commit SHA is recorded as the external ID of a version that is appended.
 - Set `externalId` to label versions yourself. A value that differs from the live version's also appends a version for unchanged content.
 
